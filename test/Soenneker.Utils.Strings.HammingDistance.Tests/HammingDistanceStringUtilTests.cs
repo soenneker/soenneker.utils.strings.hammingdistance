@@ -13,6 +13,15 @@ public class HammingDistanceStringUtilTests : HostedUnitTest
     }
 
     [Test]
+    public void Counts_differences_in_vector_blocks_and_tail()
+    {
+        string first = new string('a', 35);
+        char[] second = first.ToCharArray();
+        second[0] = second[15] = second[16] = second[34] = '\u0101';
+        HammingDistanceStringUtil.Calculate(first, new string(second)).Should().Be(1.0 - 4.0 / first.Length);
+    }
+
+    [Test]
     [Arguments("", "", 100.0)] // Empty strings are identical
     [Arguments("a", "b", 0.0)] // Completely different single characters
     [Arguments("abc", "def", 0.0)] // Completely different strings

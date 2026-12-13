@@ -1,5 +1,8 @@
 using System.Diagnostics.Contracts;
 using System;
+using System.Numerics;
+using System.Runtime.Intrinsics;
+using System.Runtime.InteropServices;
 
 namespace Soenneker.Utils.Strings.HammingDistance;
 
@@ -36,12 +39,24 @@ public static class HammingDistanceStringUtil
         if (s1.Length != s2.Length)
             throw new ArgumentException("Strings must be of equal length to calculate Hamming Distance.");
 
-        if (s1.Length == 0 && s2.Length == 0)
+        if (s1.Length == 0 || ReferenceEquals(s1, s2))
             return 1.0;
 
         var distance = 0;
 
-        for (int i = 0; i < s1.Length; i++)
+        int i = 0;
+        if (Vector256.IsHardwareAccelerated)
+        {
+            for (; i <= s1.Length - Vector256<ushort>.Count; i += Vector256<ushort>.Count)
+            {
+                var first = Vector256.Create(MemoryMarshal.Cast<char, ushort>(s1.AsSpan(i)));
+                var second = Vector256.Create(MemoryMarshal.Cast<char, ushort>(s2.AsSpan(i)));
+                uint equal = Vector256.Equals(first, second).ExtractMostSignificantBits();
+                distance += Vector256<ushort>.Count - BitOperations.PopCount(equal);
+            }
+        }
+
+        for (; i < s1.Length; i++)
         {
             if (s1[i] != s2[i])
                 distance++;
