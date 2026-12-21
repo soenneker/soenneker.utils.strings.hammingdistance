@@ -42,40 +42,54 @@ public static class HammingDistanceStringUtil
         if (s1.Length == 0 || ReferenceEquals(s1, s2))
             return 1.0;
 
-        var distance = 0;
+        if (s1.Length < 8 || !Vector128.IsHardwareAccelerated)
+        {
+            int mismatches = 0;
+            for (int j = 0; j < s1.Length; j++)
+                if (s1[j] != s2[j])
+                    mismatches++;
 
+            return 1.0 - (double)mismatches / s1.Length;
+        }
+
+        ReadOnlySpan<ushort> left = MemoryMarshal.Cast<char, ushort>(s1.AsSpan());
+        ReadOnlySpan<ushort> right = MemoryMarshal.Cast<char, ushort>(s2.AsSpan());
+        ref ushort a = ref MemoryMarshal.GetReference(left);
+        ref ushort b = ref MemoryMarshal.GetReference(right);
+        int distance = 0;
         int i = 0;
+        if (Vector512.IsHardwareAccelerated)
+        {
+            for (; i <= left.Length - 32; i += 32)
+            {
+                var equal = Vector512.Equals(Vector512.LoadUnsafe(ref a, (nuint)i), Vector512.LoadUnsafe(ref b, (nuint)i));
+                distance += 32 - BitOperations.PopCount(equal.ExtractMostSignificantBits());
+            }
+        }
+
         if (Vector256.IsHardwareAccelerated)
         {
-            for (; i <= s1.Length - Vector256<ushort>.Count; i += Vector256<ushort>.Count)
+            for (; i <= left.Length - 16; i += 16)
             {
-                var first = Vector256.Create(MemoryMarshal.Cast<char, ushort>(s1.AsSpan(i)));
-                var second = Vector256.Create(MemoryMarshal.Cast<char, ushort>(s2.AsSpan(i)));
-                uint equal = Vector256.Equals(first, second).ExtractMostSignificantBits();
-                distance += Vector256<ushort>.Count - BitOperations.PopCount(equal);
+                var equal = Vector256.Equals(Vector256.LoadUnsafe(ref a, (nuint)i), Vector256.LoadUnsafe(ref b, (nuint)i));
+                distance += 16 - BitOperations.PopCount(equal.ExtractMostSignificantBits());
             }
         }
 
-        if (Vector128.IsHardwareAccelerated)
+        for (; i <= left.Length - 8; i += 8)
         {
-            for (; i <= s1.Length - Vector128<ushort>.Count; i += Vector128<ushort>.Count)
-            {
-                var first = Vector128.Create(MemoryMarshal.Cast<char, ushort>(s1.AsSpan(i)));
-                var second = Vector128.Create(MemoryMarshal.Cast<char, ushort>(s2.AsSpan(i)));
-                uint equal = Vector128.Equals(first, second).ExtractMostSignificantBits();
-                distance += Vector128<ushort>.Count - BitOperations.PopCount(equal);
-            }
+            var equal = Vector128.Equals(Vector128.LoadUnsafe(ref a, (nuint)i), Vector128.LoadUnsafe(ref b, (nuint)i));
+            distance += 8 - BitOperations.PopCount(equal.ExtractMostSignificantBits());
         }
 
-        for (; i < s1.Length; i++)
+        if (i != left.Length)
         {
-            if (s1[i] != s2[i])
-                distance++;
+            // The final vector overlaps earlier elements. Count only the unprocessed lanes.
+            var equal = Vector128.Equals(Vector128.Create(left[^8..]), Vector128.Create(right[^8..]));
+            int remaining = left.Length - i;
+            distance += remaining - BitOperations.PopCount(equal.ExtractMostSignificantBits() >> (8 - remaining));
         }
 
-        int maxLength = s1.Length;
-        double similarity = 1.0 - (double)distance / maxLength;
-
-        return similarity;
+        return 1.0 - (double)distance / s1.Length;
     }
 }

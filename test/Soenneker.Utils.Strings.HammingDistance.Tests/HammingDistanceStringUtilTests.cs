@@ -13,6 +13,23 @@ public class HammingDistanceStringUtilTests : HostedUnitTest
     }
 
     [Test]
+    public void Every_position_is_counted_once_across_vector_boundaries()
+    {
+        for (int length = 1; length <= 130; length++)
+        {
+            string first = new string('\0', length);
+            char[] chars = first.ToCharArray();
+            for (int index = 0; index < length; index++)
+            {
+                chars[index] = '\u8001';
+                string second = new string(chars);
+                HammingDistanceStringUtil.Calculate(first, second).Should().Be(1.0 - 1.0 / length);
+                chars[index] = '\0';
+            }
+        }
+    }
+
+    [Test]
     public void Counts_differences_in_vector_blocks_and_tail()
     {
         string first = new string('a', 35);
