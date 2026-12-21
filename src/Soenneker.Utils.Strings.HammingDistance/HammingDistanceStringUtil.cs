@@ -56,6 +56,17 @@ public static class HammingDistanceStringUtil
             }
         }
 
+        if (Vector128.IsHardwareAccelerated)
+        {
+            for (; i <= s1.Length - Vector128<ushort>.Count; i += Vector128<ushort>.Count)
+            {
+                var first = Vector128.Create(MemoryMarshal.Cast<char, ushort>(s1.AsSpan(i)));
+                var second = Vector128.Create(MemoryMarshal.Cast<char, ushort>(s2.AsSpan(i)));
+                uint equal = Vector128.Equals(first, second).ExtractMostSignificantBits();
+                distance += Vector128<ushort>.Count - BitOperations.PopCount(equal);
+            }
+        }
+
         for (; i < s1.Length; i++)
         {
             if (s1[i] != s2[i])
